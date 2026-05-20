@@ -1,0 +1,68 @@
+name: CI — Medallion Finance Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  quality:
+    name: Code Quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install flake8 black isort
+          pip install faker pandas streamlit plotly
+
+      - name: Lint with flake8
+        run: flake8 data_generator/ streamlit_app/ --max-line-length=100
+
+      - name: Check formatting with black
+        run: black --check data_generator/ streamlit_app/
+
+  test-generator:
+    name: Test Data Generator
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install faker pandas
+
+      - name: Run data generator
+        run: python data_generator/generate_data.py
+
+      - name: Validate outputs
+        run: |
+          python -c "
+          import pandas as pd, json, sys
+
+          clients = pd.read_csv('data/raw/clients.csv')
+          accounts = pd.read_csv('data/raw/accounts.csv')
+          transactions = pd.read_csv('data/raw/transactions.csv')
+
+          assert len(clients) == 500, f'Expected 500 clients, got {len(clients)}'
+          assert len(transactions) > 9000, f'Expected 10k+ transactions'
+          assert 'client_id' in clients.columns
+          assert 'account_id' in accounts.columns
+          assert 'transaction_id' in transactions.columns
+
+          print(f'✅ clients: {len(clients)}')
+          print(f'✅ accounts: {len(accounts)}')
+          print(f'✅ transactions: {len(transactions)}')
+          print('All validations passed!')
+          "
